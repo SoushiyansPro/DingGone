@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>DingGone — Chaos Pong</title>
+
+	<!-- Google Fonts -->
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+	<style>
+		:root {
+			--bg-color: #060907;
+			--fg-color: #e5fbee;
+			--accent-color: #10b981;
+			--accent-glow: #34d399;
+			--paddle-player: #34d399;
+			--paddle-ai: #ef4444;
+			--ball-color: #ffffff;
+			--grid-line: rgba(16, 185, 129, 0.12);
+			--font-retro: 'Press Start 2P', monospace;
+			--font-mono: 'JetBrains Mono', monospace;
+		}
+
+		body[data-theme="cyber"] {
+			--bg-color: #060907;
+			--fg-color: #e5fbee;
+			--accent-color: #10b981;
+			--accent-glow: #34d399;
+			--grid-line: rgba(16, 185, 129, 0.15);
+		}
+
+		body[data-theme="vaporwave"] {
+			--bg-color: #140526;
+			--fg-color: #ffe6ff;
+			--accent-color: #ec4899;
+			--accent-glow: #a855f7;
+			--paddle-player: #06b6d4;
+			--grid-line: rgba(236, 72, 153, 0.18);
+		}
+
+		body[data-theme="amber"] {
+			--bg-color: #140d04;
+			--fg-color: #ffedd5;
+			--accent-color: #f59e0b;
+			--accent-glow: #fbbf24;
+			--paddle-player: #fbbf24;
+			--grid-line: rgba(245, 158, 11, 0.18);
+		}
+
+		body[data-theme="glitch"] {
+			--bg-color: #08080c;
+			--fg-color: #00ffcc;
+			--accent-color: #00ffcc;
+			--accent-glow: #ff0055;
+			--paddle-player: #ff0055;
+			--grid-line: rgba(0, 255, 204, 0.2);
+		}
+
+		body[data-theme="solar"] {
+			--bg-color: #1a0606;
+			--fg-color: #fee2e2;
+			--accent-color: #ef4444;
+			--accent-glow: #f97316;
+			--paddle-player: #f97316;
+			--grid-line: rgba(239, 68, 68, 0.2);
+		}
+
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+
+		body {
+			background-color: var(--bg-color);
+			color: var(--fg-color);
+			font-family: var(--font-retro);
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			min-height: 100vh;
+			overflow: hidden;
+			transition: background-color 0.4s ease, color 0.4s ease;
+		}
+
+		/* CRT Screen Scanlines & Glitch Overlay */
+		.crt-overlay {
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+			            linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+			background-size: 100% 4px, 6px 100%;
+			z-index: 100;
+		}
+
+		/* Regular Chaos Flash */
+		#flash-fx {
+			position: fixed;
+			inset: 0;
+			background: white;
+			opacity: 0;
+			pointer-events: none;
+			z-index: 90;
+			transition: opacity 0.12s ease-out;
+		}
+
+		/* 5-Points Victory Flashbang Overlay */
+		#flashbang-overlay {
+			position: fixed;
+			inset: 0;
+			background: #ffffff;
+			opacity: 0;
+			pointer-events: none;
+			z-index: 150;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			flex-direction: column;
+			gap: 16px;
+			transition: opacity 2.2s cubic-bezier(0.1, 0.9, 0.2, 1);
+		}
+
+		#flashbang-overlay.active {
+			opacity: 1;
+			transition: opacity 0.05s ease-in;
+		}
+
+		.flashbang-text {
+			font-family: var(--font-retro);
+			font-size: 24px;
+			color: #111;
+			letter-spacing: 2px;
+			text-align: center;
+		}
+
+		header {
+			position: absolute;
+			top: 14px;
+			left: 20px;
+			right: 20px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			z-index: 50;
+			flex-wrap: wrap;
+			gap: 12px;
+		}
+
+		.title-box {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+		}
+
+		.title-logo {
+			font-size: 15px;
+			color: var(--accent-color);
+			text-shadow: 0 0 10px var(--accent-glow);
+			letter-spacing: -0.05em;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.chaos-badge {
+			font-size: 8px;
+			padding: 4px 6px;
+			background: var(--accent-color);
+			color: #000;
+			border-radius: 2px;
+			animation: blink 1.2s infinite;
+		}
+
+		@keyframes blink {
+			0%, 100% { opacity: 1; }
+			50% { opacity: 0.3; }
+		}
+
+		/* Controls Bar */
+		.controls-bar {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+
+		.diff-btn {
+			font-family: var(--font-retro);
+			font-size: 8px;
+			padding: 7px 10px;
+			background: transparent;
+			border: 2px solid var(--accent-color);
+			color: var(--fg-color);
+			cursor: pointer;
+			outline: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			transition: all 0.2s ease;
+		}
+
+		.diff-btn svg {
+			width: 11px;
+			height: 11px;
+			fill: currentColor;
+		}
+
+		.diff-btn:hover {
+			background: rgba(16, 185, 129, 0.2);
+			box-shadow: 0 0 8px var(--accent-glow);
+		}
+
+		.diff-btn.active {
+			background: var(--accent-color);
+			color: #000;
+			box-shadow: 0 0 12px var(--accent-glow);
+		}
+
+		.diff-btn.spicy {
+			border-color: #f97316;
+			color: #f97316;
+		}
+
+		.diff-btn.spicy.active {
+			background: #f97316;
+			color: #000;
+			box-shadow: 0 0 12px #f97316;
+		}
+
+		.diff-btn.impossible {
+			border-color: #ef4444;
+			color: #ef4444;
+		}
+
+		.diff-btn.impossible.active {
+			background: #ef4444;
+			color: #fff;
+			box-shadow: 0 0 16px #ef4444;
+			animation: jitter 0.3s infinite alternate;
+		}
+
+		@keyframes jitter {
+			0% { transform: translate(1px, 1px); }
+			100% { transform: translate(-1px, -1px); }
+		}
+
+		/* Event Banner Notification */
+		#chaos-banner {
+			position: absolute;
+			top: 68px;
+			font-size: 11px;
+			color: var(--accent-glow);
+			text-shadow: 0 0 12px var(--accent-color);
+			letter-spacing: 0.1em;
+			opacity: 0;
+			transform: scale(0.8);
+			transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+			z-index: 60;
+			pointer-events: none;
+			text-align: center;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		#chaos-banner.active {
+			opacity: 1;
+			transform: scale(1.1);
+		}
+
+		#chaos-banner svg {
+			width: 14px;
+			height: 14px;
+			fill: currentColor;
+		}
+
+		/* Score Display */
+		.scoreboard {
+			position: absolute;
+			top: 96px;
+			display: flex;
+			gap: 90px;
+			font-size: 32px;
+			color: var(--fg-color);
+			text-shadow: 0 0 14px var(--accent-glow);
+			pointer-events: none;
+			z-index: 40;
+		}
+
+		.score-label {
+			font-family: var(--font-mono);
+			font-size: 10px;
+			opacity: 0.65;
+			text-align: center;
+			margin-top: 4px;
+		}
+
+		/* Canvas */
+		#gameCanvas {
+			display: block;
+			border: 4px solid var(--accent-color);
+			box-shadow: 0 0 25px var(--accent-glow);
+			background-color: rgba(0, 0, 0, 0.35);
+			image-rendering: pixelated;
+			max-width: 95vw;
+			max-height: 75vh;
+		}
+
+		/* Footer */
+		footer {
+			position: absolute;
+			bottom: 12px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			width: 90%;
+			max-width: 900px;
+			font-family: var(--font-mono);
+			font-size: 11px;
+			color: var(--fg-color);
+			opacity: 0.8;
+			z-index: 50;
+		}
+
+		.author-link {
+			color: var(--accent-glow);
+			text-decoration: none;
+			font-weight: 700;
+			border-bottom: 1px dashed var(--accent-glow);
+			padding-bottom: 1px;
+			transition: all 0.2s ease;
+		}
+
+		.author-link:hover {
+			color: #ffffff;
+			text-shadow: 0 0 8px var(--accent-glow);
+			border-bottom-style: solid;
+		}
+
+		@media (max-width: 768px) {
+			.title-logo {
+				font-size: 11px;
+			}
+			.diff-btn {
+				font-size: 7px;
+				padding: 5px 7px;
+			}
+			.scoreboard {
+				font-size: 22px;
+				gap: 40px;
+				top: 86px;
+			}
+			footer {
+				flex-direction: column;
+				gap: 6px;
+				text-align: center;
+			}
+		}
+	</style>
+</head>
+<body data-theme="cyber">
+
+<div class="crt-overlay"></div>
+<div id="flash-fx"></div>
+
+<div id="flashbang-overlay">
+	<div class="flashbang-text" id="flashbang-msg">ROUND COMPLETE</div>
+</div>
+
+<header>
+	<div class="title-box">
+		<div class="title-logo">
+			<svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+			DINGGONE : CHAOS PONG
+		</div>
+		<span class="chaos-badge">CHAOS MODE</span>
+	</div>
+
+	<div class="controls-bar" id="diff-container">
+		<button class="diff-btn active" data-diff="easy">
+			<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+			EASY
+		</button>
+		<button class="diff-btn" data-diff="medium">
+			<svg viewBox="0 0 24 24"><path d="M12 2L2 22h20L12 2z"/></svg>
+			MEDIUM
+		</button>
+		<button class="diff-btn" data-diff="hard">
+			<svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+			HARD
+		</button>
+		<button class="diff-btn spicy" data-diff="spicy">
+			<svg viewBox="0 0 24 24"><path d="M12 2c1.1 0 2 .9 2 2 0 2.22 1.21 4.15 3 5.19-1.74 1.39-2.76 3.51-2.95 5.81-.3-1.01-1.04-1.85-2.05-2.22V2zm-4.7 9.3c.7-2.3 2.7-4 5.1-4.3-.8 1.4-1.1 3-1 4.7-1.7-.2-3.1-.4-4.1-.4z"/></svg>
+			SPICY
+		</button>
+		<button class="diff-btn impossible" data-diff="impossible">
+			<svg viewBox="0 0 24 24"><path d="M12 2a9 9 0 0 0-9 9c0 3.8 2.4 7 5.7 8.3V21a1 1 0 0 0 1 1h4.6a1 1 0 0 0 1-1v-1.7c3.3-1.3 5.7-4.5 5.7-8.3a9 9 0 0 0-9-9zm-3 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm6 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>
+			IMPOSSIBLE
+		</button>
+		<button class="diff-btn" id="sound-toggle" title="Toggle Synth Sound">
+			<svg id="snd-icon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+			SND: ON
+		</button>
+	</div>
+</header>
+
+<div id="chaos-banner">
+	<svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+	<span id="chaos-banner-text">MULTI-BALL STORM!</span>
+</div>
+
+<div class="scoreboard">
+	<div>
+		<div id="player-score">0</div>
+		<div class="score-label">YOU</div>
+	</div>
+	<div>
+		<div id="ai-score">0</div>
+		<div class="score-label">ROBOT</div>
+	</div>
+</div>
+
+<canvas id="gameCanvas" width="850" height="500"></canvas>
+
+<footer>
+	<div>Controls: <b>[W/S]</b>, <b>[↑/↓]</b>, or <b>Mouse/Touch</b></div>
+	<div>Built by <a href="https://soushiyanspro.vercel.app" class="author-link" target="_blank" rel="noopener">Soushiyans Pro</a></div>
+</footer>
+
+<script>
+	// ==================== AUDIO SYNTH (Web Audio API) ====================
+	class RetroAudio {
+		constructor() {
+			this.ctx = null;
+			this.enabled = true;
+		}
+
+		init() {
+			if (!this.ctx) {
+				const AudioCtx = window.AudioContext || window.webkitAudioContext;
+				this.ctx = new AudioCtx();
+			}
+			if (this.ctx && this.ctx.state === 'suspended') {
+				this.ctx.resume();
+			}
+		}
+
+		playHit(freq = 440, type = 'square', dur = 0.08) {
+			if (!this.enabled || !this.ctx) return;
+			const osc = this.ctx.createOscillator();
+			const gain = this.ctx.createGain();
+			osc.type = type;
+			osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+			osc.frequency.exponentialRampToValueAtTime(freq * 0.5, this.ctx.currentTime + dur);
+			gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+			gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+			osc.connect(gain);
+			gain.connect(this.ctx.destination);
+			osc.start();
+			osc.stop(this.ctx.currentTime + dur);
+		}
+
+		playChaosWarp() {
+			if (!this.enabled || !this.ctx) return;
+			const osc = this.ctx.createOscillator();
+			const gain = this.ctx.createGain();
+			const dur = 0.35;
+			osc.type = 'sawtooth';
+			osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+			osc.frequency.linearRampToValueAtTime(800, this.ctx.currentTime + 0.3);
+			gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+			gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+			osc.connect(gain);
+			gain.connect(this.ctx.destination);
+			osc.start();
+			osc.stop(this.ctx.currentTime + dur);
+		}
+
+		playFlashbang() {
+			if (!this.enabled || !this.ctx) return;
+			// 1. Heavy low impact boom
+			const oscLow = this.ctx.createOscillator();
+			const gainLow = this.ctx.createGain();
+			oscLow.type = 'triangle';
+			oscLow.frequency.setValueAtTime(120, this.ctx.currentTime);
+			oscLow.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.8);
+			gainLow.gain.setValueAtTime(0.5, this.ctx.currentTime);
+			gainLow.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.8);
+			oscLow.connect(gainLow);
+			gainLow.connect(this.ctx.destination);
+			oscLow.start();
+			oscLow.stop(this.ctx.currentTime + 0.8);
+
+			// 2. High-pitched ringing (Tinnitus effect)
+			const oscRing = this.ctx.createOscillator();
+			const gainRing = this.ctx.createGain();
+			oscRing.type = 'sine';
+			oscRing.frequency.setValueAtTime(3200, this.ctx.currentTime);
+			gainRing.gain.setValueAtTime(0.18, this.ctx.currentTime);
+			gainRing.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 2.4);
+			oscRing.connect(gainRing);
+			gainRing.connect(this.ctx.destination);
+			oscRing.start();
+			oscRing.stop(this.ctx.currentTime + 2.5);
+		}
+
+		playScore(won = true) {
+			if (!this.enabled || !this.ctx) return;
+			const notes = won ? [440, 554, 659, 880] : [300, 260, 220, 180];
+			notes.forEach((freq, idx) => {
+				setTimeout(() => this.playHit(freq, 'triangle', 0.12), idx * 75);
+			});
+		}
+	}
+
+	const sound = new RetroAudio();
+	const sndBtn = document.getElementById('sound-toggle');
+	sndBtn.addEventListener('click', () => {
+		sound.init();
+		sound.enabled = !sound.enabled;
+		sndBtn.innerHTML = sound.enabled
+			? `<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg> SND: ON`
+			: `<svg viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg> SND: OFF`;
+	});
+
+	// ==================== CONFIG & STATE ====================
+	const canvas = document.getElementById('gameCanvas');
+	const ctx = canvas.getContext('2d');
+	const banner = document.getElementById('chaos-banner');
+	const bannerText = document.getElementById('chaos-banner-text');
+	const flashFx = document.getElementById('flash-fx');
+	const flashbangOverlay = document.getElementById('flashbang-overlay');
+	const flashbangMsg = document.getElementById('flashbang-msg');
+
+	const THEMES = ['cyber', 'vaporwave', 'amber', 'glitch', 'solar'];
+	let currentThemeIdx = 0;
+
+	const DIFFICULTIES = {
+		easy: { aiSpeed: 3.5, baseSpeed: 5, maxSpeed: 8.5, chaosFrequency: 0.002, aiErrorRate: 0.18, paddleHeight: 90 },
+		medium: { aiSpeed: 5.5, baseSpeed: 6.5, maxSpeed: 11, chaosFrequency: 0.004, aiErrorRate: 0.09, paddleHeight: 80 },
+		hard: { aiSpeed: 7.8, baseSpeed: 8, maxSpeed: 14, chaosFrequency: 0.007, aiErrorRate: 0.03, paddleHeight: 70 },
+		spicy: { aiSpeed: 10, baseSpeed: 9.5, maxSpeed: 17, chaosFrequency: 0.013, aiErrorRate: 0.01, paddleHeight: 65 },
+		impossible: { aiSpeed: 14.5, baseSpeed: 11.5, maxSpeed: 23, chaosFrequency: 0.02, aiErrorRate: 0.0, paddleHeight: 60 }
+	};
+
+	let currentDiffKey = 'easy';
+	let diff = DIFFICULTIES[currentDiffKey];
+
+	let playerScore = 0;
+	let aiScore = 0;
+	let isFrozen = false;
+	const playerScoreEl = document.getElementById('player-score');
+	const aiScoreEl = document.getElementById('ai-score');
+
+	const paddleWidth = 14;
+	const player = { x: 24, y: canvas.height / 2 - 40, w: paddleWidth, h: 80, speed: 8 };
+	const ai = { x: canvas.width - 24 - paddleWidth, y: canvas.height / 2 - 40, w: paddleWidth, h: 80 };
+
+	let balls = [];
+
+	class Ball {
+		constructor(x, y, vx, vy, isMain = false) {
+			this.x = x || canvas.width / 2;
+			this.y = y || canvas.height / 2;
+			this.size = isMain ? 12 : 9;
+			this.isMain = isMain;
+			this.speed = diff.baseSpeed;
+			this.vx = vx || (Math.random() > 0.5 ? 1 : -1) * this.speed;
+			this.vy = vy || (Math.random() * 2 - 1) * this.speed * 0.75;
+			this.trail = [];
+			this.color = isMain ? '#ffffff' : (Math.random() > 0.5 ? '#f59e0b' : '#ec4899');
+		}
+
+		update() {
+			this.x += this.vx;
+			this.y += this.vy;
+
+			this.trail.push({ x: this.x, y: this.y });
+			if (this.trail.length > 6) this.trail.shift();
+
+			if (this.y - this.size / 2 <= 0) {
+				this.y = this.size / 2;
+				this.vy = Math.abs(this.vy);
+				sound.playHit(300, 'square', 0.05);
+			} else if (this.y + this.size / 2 >= canvas.height) {
+				this.y = canvas.height - this.size / 2;
+				this.vy = -Math.abs(this.vy);
+				sound.playHit(300, 'square', 0.05);
+			}
+
+			// Player collision
+			if (
+				this.x - this.size / 2 <= player.x + player.w &&
+				this.x + this.size / 2 >= player.x &&
+				this.y >= player.y &&
+				this.y <= player.y + player.h
+			) {
+				this.x = player.x + player.w + this.size / 2;
+				const hitOffset = (this.y - (player.y + player.h / 2)) / (player.h / 2);
+				this.speed = Math.min(this.speed * 1.05, diff.maxSpeed);
+				this.vx = Math.abs(this.speed * Math.cos(hitOffset * 0.8));
+				this.vy = this.speed * Math.sin(hitOffset * 0.8);
+				sound.playHit(520, 'square', 0.06);
+				triggerMiniSparks(this.x, this.y, '#34d399');
+			}
+
+			// AI collision
+			if (
+				this.x + this.size / 2 >= ai.x &&
+				this.x - this.size / 2 <= ai.x + ai.w &&
+				this.y >= ai.y &&
+				this.y <= ai.y + ai.h
+			) {
+				this.x = ai.x - this.size / 2;
+				const hitOffset = (this.y - (ai.y + ai.h / 2)) / (ai.h / 2);
+				this.speed = Math.min(this.speed * 1.05, diff.maxSpeed);
+				this.vx = -Math.abs(this.speed * Math.cos(hitOffset * 0.8));
+				this.vy = this.speed * Math.sin(hitOffset * 0.8);
+				sound.playHit(480, 'square', 0.06);
+				triggerMiniSparks(this.x, this.y, '#ef4444');
+			}
+		}
+
+		draw() {
+			for (let i = 0; i < this.trail.length; i++) {
+				const t = this.trail[i];
+				const alpha = (i + 1) / (this.trail.length * 2.5);
+				ctx.fillStyle = this.color;
+				ctx.globalAlpha = alpha;
+				ctx.fillRect(t.x - this.size / 2, t.y - this.size / 2, this.size, this.size);
+			}
+			ctx.globalAlpha = 1.0;
+
+			ctx.fillStyle = this.color;
+			ctx.fillRect(this.x - this.size / 2, this.y - this.size / 2, this.size, this.size);
+
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(this.x - this.size / 4, this.y - this.size / 4, this.size / 2, this.size / 2);
+		}
+	}
+
+	let particles = [];
+	function triggerMiniSparks(x, y, color) {
+		for (let i = 0; i < 8; i++) {
+			particles.push({
+				x, y,
+				vx: (Math.random() - 0.5) * 8,
+				vy: (Math.random() - 0.5) * 8,
+				life: 1.0,
+				color
+			});
+		}
+	}
+
+	function resetMainBall(direction = 1) {
+		balls = [new Ball(canvas.width / 2, canvas.height / 2, direction * diff.baseSpeed, (Math.random() * 2 - 1) * 3, true)];
+	}
+
+	// ==================== 5-POINTS FLASHBANG ====================
+	function triggerScoreFlashbang(winner) {
+		isFrozen = true;
+		sound.playFlashbang();
+
+		flashbangMsg.textContent = winner === 'YOU' ? 'VICTORY : 5 POINTS' : 'SYSTEM OVERRIDE : 5 POINTS';
+		flashbangOverlay.classList.add('active');
+
+		setTimeout(() => {
+			playerScore = 0;
+			aiScore = 0;
+			playerScoreEl.textContent = '0';
+			aiScoreEl.textContent = '0';
+			resetMainBall();
+			flashbangOverlay.classList.remove('active');
+			isFrozen = false;
+		}, 2400);
+	}
+
+	// ==================== CHAOS EVENTS ====================
+	let chaosCooldown = 0;
+
+	function triggerChaos(name) {
+		bannerText.textContent = name;
+		banner.classList.add('active');
+		flashFx.style.opacity = '0.35';
+		sound.playChaosWarp();
+
+		setTimeout(() => {
+			banner.classList.remove('active');
+			flashFx.style.opacity = '0';
+		}, 1800);
+	}
+
+	function spawnMultiBall() {
+		triggerChaos('MULTI-BALL INVASION!');
+		const count = 3 + Math.floor(Math.random() * 3);
+		for (let i = 0; i < count; i++) {
+			const angle = (Math.PI * 2 * i) / count;
+			const speed = diff.baseSpeed * (0.8 + Math.random() * 0.4);
+			balls.push(new Ball(
+				canvas.width / 2,
+				canvas.height / 2,
+				Math.cos(angle) * speed,
+				Math.sin(angle) * speed,
+				false
+			));
+		}
+	}
+
+	function triggerBlackHole() {
+		if (balls.length > 1) {
+			triggerChaos('VOID COLLAPSE: MULTI-BALL PURGED');
+			balls = balls.filter(b => b.isMain);
+		} else {
+			triggerChaos('WARP OVERDRIVE!');
+			balls.forEach(b => {
+				b.vx *= 1.35;
+				b.vy *= 1.35;
+			});
+		}
+	}
+
+	function warpTheme() {
+		currentThemeIdx = (currentThemeIdx + 1) % THEMES.length;
+		document.body.setAttribute('data-theme', THEMES[currentThemeIdx]);
+		triggerChaos(`DIMENSION WARP: ${THEMES[currentThemeIdx].toUpperCase()}`);
+	}
+
+	// ==================== DIFFICULTY BUTTONS ====================
+	document.querySelectorAll('.diff-btn[data-diff]').forEach(btn => {
+		btn.addEventListener('click', () => {
+			sound.init();
+			document.querySelectorAll('.diff-btn[data-diff]').forEach(b => b.classList.remove('active'));
+			btn.classList.add('active');
+			currentDiffKey = btn.getAttribute('data-diff');
+			diff = DIFFICULTIES[currentDiffKey];
+
+			player.h = diff.paddleHeight;
+			ai.h = diff.paddleHeight;
+			resetMainBall();
+		});
+	});
+
+	// ==================== CONTROLS ====================
+	const keys = { w: false, s: false, up: false, down: false };
+
+	window.addEventListener('keydown', (e) => {
+		sound.init();
+		if (e.key === 'w' || e.key === 'W') keys.w = true;
+		if (e.key === 's' || e.key === 'S') keys.s = true;
+		if (e.key === 'ArrowUp') keys.up = true;
+		if (e.key === 'ArrowDown') keys.down = true;
+	});
+
+	window.addEventListener('keyup', (e) => {
+		if (e.key === 'w' || e.key === 'W') keys.w = false;
+		if (e.key === 's' || e.key === 'S') keys.s = false;
+		if (e.key === 'ArrowUp') keys.up = false;
+		if (e.key === 'ArrowDown') keys.down = false;
+	});
+
+	function movePlayerDirectly(clientY) {
+		sound.init();
+		if (isFrozen) return;
+		const rect = canvas.getBoundingClientRect();
+		const scaleY = canvas.height / rect.height;
+		const canvasY = (clientY - rect.top) * scaleY;
+		player.y = Math.max(0, Math.min(canvas.height - player.h, canvasY - player.h / 2));
+	}
+
+	canvas.addEventListener('mousemove', (e) => movePlayerDirectly(e.clientY));
+	canvas.addEventListener('touchmove', (e) => {
+		if (e.touches.length > 0) movePlayerDirectly(e.touches[0].clientY);
+	}, { passive: true });
+
+	// ==================== AI CONTROLLER ====================
+	function updateAI() {
+		let targetBall = null;
+		let minDistance = Infinity;
+
+		for (const b of balls) {
+			if (b.vx > 0) {
+				const dist = ai.x - b.x;
+				if (dist > 0 && dist < minDistance) {
+					minDistance = dist;
+					targetBall = b;
+				}
+			}
+		}
+
+		if (!targetBall) {
+			targetBall = balls[0] || { y: canvas.height / 2 };
+		}
+
+		const error = (Math.sin(Date.now() * 0.005) * diff.aiErrorRate * ai.h);
+		const targetCenter = targetBall.y + error;
+		const aiCenter = ai.y + ai.h / 2;
+
+		if (aiCenter < targetCenter - 8) {
+			ai.y += Math.min(diff.aiSpeed, targetCenter - aiCenter);
+		} else if (aiCenter > targetCenter + 8) {
+			ai.y -= Math.min(diff.aiSpeed, aiCenter - targetCenter);
+		}
+
+		ai.y = Math.max(0, Math.min(canvas.height - ai.h, ai.y));
+	}
+
+	// ==================== MAIN GAME LOOP ====================
+	resetMainBall();
+
+	function gameLoop() {
+		if (!isFrozen) {
+			if (keys.w || keys.up) player.y -= player.speed;
+			if (keys.s || keys.down) player.y += player.speed;
+			player.y = Math.max(0, Math.min(canvas.height - player.h, player.y));
+
+			updateAI();
+
+			// Chaos event timer
+			chaosCooldown++;
+			if (chaosCooldown > 180 && Math.random() < diff.chaosFrequency) {
+				chaosCooldown = 0;
+				const roll = Math.random();
+				if (roll < 0.45) spawnMultiBall();
+				else if (roll < 0.75) warpTheme();
+				else triggerBlackHole();
+			}
+
+			// Balls
+			for (let i = balls.length - 1; i >= 0; i--) {
+				const b = balls[i];
+				b.update();
+
+				// AI scores
+				if (b.x < 0) {
+					if (b.isMain) {
+						aiScore++;
+						aiScoreEl.textContent = aiScore;
+						sound.playScore(false);
+
+						if (aiScore >= 5) {
+							triggerScoreFlashbang('ROBOT');
+							break;
+						} else {
+							resetMainBall(1);
+							break;
+						}
+					} else {
+						balls.splice(i, 1);
+					}
+				}
+				// Player scores
+				else if (b.x > canvas.width) {
+					if (b.isMain) {
+						playerScore++;
+						playerScoreEl.textContent = playerScore;
+						sound.playScore(true);
+
+						if (playerScore >= 5) {
+							triggerScoreFlashbang('YOU');
+							break;
+						} else {
+							resetMainBall(-1);
+							break;
+						}
+					} else {
+						balls.splice(i, 1);
+					}
+				}
+			}
+
+			if (balls.length === 0) resetMainBall();
+
+			// Particles
+			for (let i = particles.length - 1; i >= 0; i--) {
+				const p = particles[i];
+				p.x += p.vx;
+				p.y += p.vy;
+				p.life -= 0.04;
+				if (p.life <= 0) particles.splice(i, 1);
+			}
+		}
+
+		// RENDER
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+		// Net
+		ctx.setLineDash([8, 10]);
+		ctx.beginPath();
+		ctx.moveTo(canvas.width / 2, 0);
+		ctx.lineTo(canvas.width / 2, canvas.height);
+		ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--grid-line').trim() || '#10b981';
+		ctx.lineWidth = 4;
+		ctx.stroke();
+		ctx.setLineDash([]);
+
+		// Player Paddle
+		ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--paddle-player').trim() || '#34d399';
+		ctx.fillRect(player.x, player.y, player.w, player.h);
+
+		// AI Paddle
+		ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--paddle-ai').trim() || '#ef4444';
+		ctx.fillRect(ai.x, ai.y, ai.w, ai.h);
+
+		// Balls
+		balls.forEach(b => b.draw());
+
+		// Particles
+		particles.forEach(p => {
+			ctx.fillStyle = p.color;
+			ctx.globalAlpha = p.life;
+			ctx.fillRect(p.x, p.y, 4, 4);
+		});
+		ctx.globalAlpha = 1.0;
+
+		requestAnimationFrame(gameLoop);
+	}
+
+	requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
